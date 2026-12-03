@@ -156,6 +156,20 @@ done
 rag "other RAG paths keep going to rag-service" GET   /api/rag/openapi.json "200 8181 /openapi.json"
 rag "RAG review polling is under the governance prefix" GET   /api/governance/governed/rag/reviews/00000000-0000-0000-0000-000000000000   "200 8005 /api/v1/governed/rag/reviews/00000000-0000-0000-0000-000000000000"
 
+echo "-- recommendations go through governance (C1)"
+expect "public recommend POST reaches the governed route" POST   /api/recommender/recommend "200 8005 /api/v1/governed/recommender/recommend"
+expect "trailing slash is governed" POST   /api/recommender/recommend/ "200 8005 /api/v1/governed/recommender/recommend"
+expect "recommend query string does not bypass governance" POST   "/api/recommender/recommend?top_k=5" "200 8005 /api/v1/governed/recommender/recommend?top_k=5"
+expect "percent-encoded recommend path is governed" POST   /api/recommender/%72ecommend "200 8005 /api/v1/governed/recommender/recommend"
+expect "repeated slashes on recommend are governed" POST   /api/recommender//recommend "200 8005 /api/v1/governed/recommender/recommend"
+expect "dot segments on recommend are governed" POST   /api/recommender/./recommend "200 8005 /api/v1/governed/recommender/recommend"
+for v in RECOMMEND recommend.json recommend/x; do
+  expect "recommend variant $v never reaches the recommender" POST /api/recommender/$v "404 - -"
+done
+expect "internal recommend path is not published" POST   /api/v1/recommend "404 - -"
+expect "author search keeps going to the recommender" GET   "/api/recommender/authors?q=x" "200 8007 /api/v1/authors?q=x"
+expect "recommendation review polling is under the governance prefix" GET   /api/governance/governed/recommender/reviews/00000000-0000-0000-0000-000000000000   "200 8005 /api/v1/governed/recommender/reviews/00000000-0000-0000-0000-000000000000"
+
 echo "-- docs hub"
 # Every service linked from the index must have its Swagger page.
 pages=$(grep -o 'href="/api/docs/v1/[a-z-]*"' docs/index.html | sed 's#.*/v1/##; s#"##')
