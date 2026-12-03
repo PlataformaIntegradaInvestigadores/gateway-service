@@ -141,6 +141,18 @@ expect "search admin-token validator is not published" GET \
 expect "identity token validator is not published" GET \
   /internal/auth/validate-token/ "404 - -"
 
+echo "-- RAG /ask goes through governance (C4)"
+expect "public RAG POST reaches the governed route" POST   /api/rag/ask "200 8005 /api/v1/governed/rag/ask"
+expect "RAG query string does not bypass governance" POST   "/api/rag/ask?stream=true" "200 8005 /api/v1/governed/rag/ask?stream=true"
+expect "percent-encoded RAG path is governed" POST   /api/rag/%61sk "200 8005 /api/v1/governed/rag/ask"
+expect "repeated slashes on RAG are governed" POST   /api/rag//ask "200 8005 /api/v1/governed/rag/ask"
+expect "dot segments on RAG are governed" POST   /api/rag/./ask "200 8005 /api/v1/governed/rag/ask"
+for v in ask/ ASK ask.json ask/x; do
+  expect "RAG variant $v never reaches the generator" POST /api/rag/$v "404 - -"
+done
+expect "other RAG paths keep going to rag-service" GET   /api/rag/openapi.json "200 8181 /openapi.json"
+expect "RAG review polling is under the governance prefix" GET   /api/governance/governed/rag/reviews/00000000-0000-0000-0000-000000000000   "200 8005 /api/v1/governed/rag/reviews/00000000-0000-0000-0000-000000000000"
+
 echo "-- docs hub"
 # Every service linked from the index must have its Swagger page.
 pages=$(grep -o 'href="/api/docs/v1/[a-z-]*"' docs/index.html | sed 's#.*/v1/##; s#"##')

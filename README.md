@@ -46,6 +46,7 @@ Esquema `/api/<servicio>/`:
 | `POST /api/search/v1/llm-search/generate-qa/` | `governance-service:8005` (`/api/v1/governed/qa/generate`); las demás grafías de esa ruta responden `404` |
 | `/api/governance/` | `governance-service:8005` |
 | `/api/predictive/` | `predictive-service:8003` |
+| `/api/rag/ask` | `governance-service:8005` (`/api/v1/governed/rag/ask`); las demás grafías de `/ask` responden `404` |
 | `/api/rag/` | `rag-service:8181` |
 | `/ws/` | `social-service:8000` (WebSocket) |
 | `/media/` | `social-service:8000` / `identity-service:8002` |
