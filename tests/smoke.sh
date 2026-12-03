@@ -105,7 +105,7 @@ run "ok=0; for i in \$(seq 1 60); do c=\$(curl -s -o /dev/null -w '%{http_code}'
 echo "-- Q&A goes through governance (S-Q20)"
 # upstream METHOD PATH: prints "<code> <port> <uri>" as seen by the stub ("-" if none).
 upstream() {
-  run "curl -s --path-as-is -o /dev/null -D - -X $1 -H 'X-Real-IP: 10.9.9.8' -H 'Content-Type: application/json' -d '{}' '$G$2'" \
+  run "curl -s --path-as-is -o /dev/null -D - -X $1 -H 'X-Real-IP: ${IP:-10.9.9.8}' -H 'Content-Type: application/json' -d '{}' '$G$2'" \
     | tr -d '\r' | awk 'NR==1{c=$2} tolower($1)=="x-stub-upstream:"{p=$2; u=$3} END{print c, (p?p:"-"), (u?u:"-")}'
 }
 expect() { # description METHOD PATH "<code> <port> <uri>"
@@ -142,16 +142,19 @@ expect "identity token validator is not published" GET \
   /internal/auth/validate-token/ "404 - -"
 
 echo "-- RAG /ask goes through governance (C4)"
-expect "public RAG POST reaches the governed route" POST   /api/rag/ask "200 8005 /api/v1/governed/rag/ask"
-expect "RAG query string does not bypass governance" POST   "/api/rag/ask?stream=true" "200 8005 /api/v1/governed/rag/ask?stream=true"
-expect "percent-encoded RAG path is governed" POST   /api/rag/%61sk "200 8005 /api/v1/governed/rag/ask"
-expect "repeated slashes on RAG are governed" POST   /api/rag//ask "200 8005 /api/v1/governed/rag/ask"
-expect "dot segments on RAG are governed" POST   /api/rag/./ask "200 8005 /api/v1/governed/rag/ask"
+# /api/rag/ is in the heavy zone (6/min, burst 3): one client address per request.
+n=0
+rag() { n=$((n+1)); IP=10.9.10.$n expect "$@"; }
+rag "public RAG POST reaches the governed route" POST   /api/rag/ask "200 8005 /api/v1/governed/rag/ask"
+rag "RAG query string does not bypass governance" POST   "/api/rag/ask?stream=true" "200 8005 /api/v1/governed/rag/ask?stream=true"
+rag "percent-encoded RAG path is governed" POST   /api/rag/%61sk "200 8005 /api/v1/governed/rag/ask"
+rag "repeated slashes on RAG are governed" POST   /api/rag//ask "200 8005 /api/v1/governed/rag/ask"
+rag "dot segments on RAG are governed" POST   /api/rag/./ask "200 8005 /api/v1/governed/rag/ask"
 for v in ask/ ASK ask.json ask/x; do
-  expect "RAG variant $v never reaches the generator" POST /api/rag/$v "404 - -"
+  rag "RAG variant $v never reaches the generator" POST /api/rag/$v "404 - -"
 done
-expect "other RAG paths keep going to rag-service" GET   /api/rag/openapi.json "200 8181 /openapi.json"
-expect "RAG review polling is under the governance prefix" GET   /api/governance/governed/rag/reviews/00000000-0000-0000-0000-000000000000   "200 8005 /api/v1/governed/rag/reviews/00000000-0000-0000-0000-000000000000"
+rag "other RAG paths keep going to rag-service" GET   /api/rag/openapi.json "200 8181 /openapi.json"
+rag "RAG review polling is under the governance prefix" GET   /api/governance/governed/rag/reviews/00000000-0000-0000-0000-000000000000   "200 8005 /api/v1/governed/rag/reviews/00000000-0000-0000-0000-000000000000"
 
 echo "-- docs hub"
 # Every service linked from the index must have its Swagger page.
